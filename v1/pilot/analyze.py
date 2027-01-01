@@ -16,10 +16,11 @@ RESAMPLES = 10_000
 
 
 def decide(low: float, high: float) -> str:
+    small = ", but too small to matter" if -MARGIN < low and high < MARGIN else ""
     if low > 0:
-        return "closer to the target"
+        return "closer to the target" + small
     if high < 0:
-        return "further from the target"
+        return "further from the target" + small
     if -MARGIN < low and high < MARGIN:
         return "no meaningful change"
     return "inconclusive"
@@ -87,7 +88,12 @@ def analyze(out: Path, seed: int = 0) -> dict:
         if speed:
             drafts[n]["speed"] = summarize_speed(speed, rng)
 
+    gpus = {
+        r["gpu"] for n in names
+        for r in ResultFile(out / f"speed_{n}.jsonl", ("task_id",)).records.values()
+    }
     return {
+        "speed_gpus": sorted(gpus),
         "problems": len(tasks),
         "samples": len(shared),
         "tokens": int(count.sum()),
@@ -139,6 +145,8 @@ def report(s: dict) -> str:
             v["verdict"] if v else "—",
             f"{t['speedup']:.2f}x ({t['speedup_ci'][0]:.2f} to {t['speedup_ci'][1]:.2f})" if t else "—",
         ]) + " |")
+    if len(s["speed_gpus"]) > 1:
+        lines += ["", f"Speed was measured on different GPUs ({', '.join(s['speed_gpus'])}): not comparable."]
     return "\n".join(lines)
 
 

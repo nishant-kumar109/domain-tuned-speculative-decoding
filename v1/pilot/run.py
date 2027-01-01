@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import gc
+import math
 import platform
 import time
 from pathlib import Path
@@ -17,7 +18,9 @@ from specdec import autoregressive_generate, check_shared_vocab, speculative_gen
 
 from .lora import merge_adapter, read_adapter
 from .measure import sample_batch, score_draft
-from .store import HUMANEVAL_SHA256, ResultFile, load_humaneval, open_manifest
+from .store import (
+    HUMANEVAL_SHA256, ResultFile, code_fingerprint, load_humaneval, open_manifest,
+)
 
 TARGET = "codellama/CodeLlama-7b-hf"
 DRAFT = "TinyLlama/TinyLlama-1.1B-intermediate-step-1431k-3T"
@@ -65,6 +68,8 @@ class Pilot:
                       "speed_tokens", "seed", "dtype", "target", "draft", "adapters")
         }
         settings["humaneval_sha256"] = HUMANEVAL_SHA256
+        settings["code"] = code_fingerprint()
+        self.gpu = torch.cuda.get_device_name() if self.device.type == "cuda" else self.device.type
         self.manifest = open_manifest(args.out / "manifest.json", settings, self._resolve)
         self.samples = ResultFile(args.out / "samples.jsonl", ("task_id", "sample"))
 
@@ -87,7 +92,7 @@ class Pilot:
                 "python": platform.python_version(),
                 "torch": torch.__version__,
                 "transformers": transformers.__version__,
-                "gpu": torch.cuda.get_device_name() if self.device.type == "cuda" else self.device.type,
+                "gpu": self.gpu,
             },
         }
 
@@ -190,6 +195,8 @@ class Pilot:
                 torch.tensor(r["new_ids"], device=self.device),
                 vocab_size=self.vocab_size, temperature=self.args.temperature,
             )
+            if not all(map(math.isfinite, [*row["overlap"], row["kl_target_draft"]])):
+                raise RuntimeError(f"{name} gave invalid numbers on {r['task_id']}; try float32")
             results.add({"task_id": r["task_id"], "sample": r["sample"], **row})
 
     def speed(self, name: str, draft) -> None:
@@ -220,6 +227,7 @@ class Pilot:
                 stats[label] = run(prompt, self.generator(4, i))
             results.add({
                 "task_id": problem["task_id"],
+                "gpu": self.gpu,
                 **{
                     label: {
                         "tokens": s.tokens, "elapsed_s": s.elapsed_s,
@@ -252,8 +260,9 @@ def progress(label: str, items: list):
         yield item
         if time.time() - shown > 20 or n == len(items):
             shown = time.time()
-            left = (shown - start) / n * (len(items) - n) / 60
-            print(f"{label}: {n}/{len(items)}, about {left:.0f} min left", flush=True)
+            spent = shown - start
+            left = spent / n * (len(items) - n) / 60
+            print(f"{label}: {n}/{len(items)} in {spent:.1f}s, about {left:.0f} min left", flush=True)
 
 
 def main(argv=None) -> None:

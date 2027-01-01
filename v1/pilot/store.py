@@ -19,6 +19,17 @@ def load_humaneval(path: Path = HUMANEVAL) -> list[dict]:
     return [json.loads(line) for line in gzip.decompress(raw).splitlines()]
 
 
+def code_fingerprint() -> str:
+    """Hash of every source file that affects the measurements, so one run never mixes versions."""
+    root = Path(__file__).resolve().parent.parent
+    files = sorted((root / "specdec").glob("*.py"))
+    files += [root / "pilot" / f"{name}.py" for name in ("lora", "measure", "run", "store")]
+    digest = hashlib.sha256()
+    for file in files:
+        digest.update(file.name.encode() + b"\0" + file.read_bytes() + b"\0")
+    return digest.hexdigest()[:16]
+
+
 class ResultFile:
     """A JSON-lines file with one record per key. Finished keys are skipped on a rerun."""
 

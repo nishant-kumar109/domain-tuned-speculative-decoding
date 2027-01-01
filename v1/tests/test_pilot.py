@@ -132,6 +132,8 @@ class Analysis(unittest.TestCase):
         for ci, verdict in (
             ((0.001, 0.05), "closer to the target"), ((-0.05, -0.001), "further from the target"),
             ((-0.01, 0.015), "no meaningful change"), ((-0.01, 0.03), "inconclusive"),
+            ((0.001, 0.015), "closer to the target, but too small to matter"),
+            ((-0.015, -0.001), "further from the target, but too small to matter"),
         ):
             self.assertEqual(analyze.decide(*ci), verdict)
 
@@ -218,6 +220,16 @@ class EndToEnd(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "temperature"):
                 run.main(args("resumed", "--temperature", "0.5"))
+            with mock.patch.object(run, "code_fingerprint", lambda: "edited"):
+                with self.assertRaisesRegex(ValueError, "code"):
+                    run.main(args("resumed", "--limit", "4"))
+
+            def broken(*a, **k):
+                return {**real(*a, **k), "kl_target_draft": float("nan")}
+
+            with mock.patch.object(run, "score_draft", broken):
+                with self.assertRaisesRegex(RuntimeError, "invalid numbers"):
+                    run.main(args("broken", "--limit", "1"))
 
 
 if __name__ == "__main__":

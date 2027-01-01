@@ -52,7 +52,9 @@ differ from `100pct` in batch size as well as data (audit, M5). Speed is descrip
 ## Running it
 
 The GPU needs about 17 GB for the two models plus working memory, so plan for 24 GB (L4,
-A10) or 40 GB (A100). A 16 GB T4 is too small. The adapters may need `huggingface-cli login`.
+A10) or 40 GB (A100). A 16 GB T4 is too small. All models and adapters are public, so no login is needed.
+
+On Colab, open `pilot_colab.ipynb` and run its cells in order. It runs the commands below.
 
 ```bash
 pip install -r requirements-pilot.txt
@@ -66,7 +68,8 @@ python -m pilot.run --out /content/drive/MyDrive/specdec-pilot --limit 3
 ```
 
 Then the full run, into the same folder. It continues from the smoke test, and after a
-disconnect the same command continues from where it stopped:
+disconnect the same command continues from where it stopped. If the code has changed since the
+folder was created, it refuses to continue, so one folder never mixes versions:
 
 ```bash
 python -m pilot.run --out /content/drive/MyDrive/specdec-pilot
@@ -84,7 +87,7 @@ Do not read the verdict until the run is complete. The report says so if it is n
 
 | File | Contents |
 |---|---|
-| `manifest.json` | Settings, exact model revisions, adapter details, GPU and library versions |
+| `manifest.json` | Settings, code fingerprint, exact model revisions, adapter details, GPU and library versions |
 | `samples.jsonl` | CodeLlama's continuations, with correctly decoded text |
 | `alignment_<draft>.jsonl` | Overlap at every token, plus entropy, KL and top-1 agreement |
 | `speed_<draft>.jsonl` | Timings and pass counts for both decoders |
